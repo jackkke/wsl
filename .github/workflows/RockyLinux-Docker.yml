@@ -90,11 +90,9 @@ jobs:
       - name: Build Customize WSL Image
         shell: bash
         run: |
-          wsl -d RockyBuilder -- bash -s "$WSL_FILE" "$CUSTOM_VERSION" "$MAJOR_MINOR" <<'WSL_EOF'
+          wsl -d RockyBuilder -- bash -s "$WSL_FILE" "$CUSTOM_VERSION" "$MAJOR_VERSION" <<'WSL_EOF'
             ORIGINAL_WIN_DIR="$(pwd)"
             echo "原始 Windows 目录（WSL 视角）: $ORIGINAL_WIN_DIR"
-            echo "🖥️ 检测系统架构和版本..."
-            MAJOR_VERSION=$(rpm -q --qf '%{VERSION}' rocky-release | cut -d '.' -f 1)
 
             echo "📦 安装依赖工具..."
             dnf install -y xz
@@ -117,7 +115,7 @@ jobs:
 
             cd "${tar_name}"
             echo "⚙️ 修改发行版配置..."
-            sed -i "s/^defaultName.*/defaultName = RockyLinux-${MAJOR_VERSION}/" etc/wsl-distribution.conf
+            sed -i "s/^defaultName.*/defaultName = RockyLinux-$3/" etc/wsl-distribution.conf
             cp -P "../Rocky/logo.ico" usr/share/pixmaps/fedora-logo.ico
             cp -P "../Rocky/bash-color-prompt.sh" etc/profile.d/bash-color-prompt.sh
 
