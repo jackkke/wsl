@@ -2,7 +2,7 @@
 [官网说明](https://learn.microsoft.com/zh-cn/windows/wsl/build-custom-distro)
 
 ## 目前支持发行版
-* **RockyLinuxDocker** `10.2`、`10.1`、`9.8`
+* **RockyLinuxDocker** `10.3`、`10.2`、`10.1`、`9.8`
   * 基于 Rocky-XXX-WSL-Base-XXX-XXX.x86_64.wsl
   * 补充了一些基础包
   * 增加了 Docker、Docker Compose 离线包
