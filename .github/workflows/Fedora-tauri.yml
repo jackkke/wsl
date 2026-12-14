@@ -66,7 +66,7 @@ jobs:
 
             echo "⬇️ [6/6] 下载 Tauri 相关 RPM 到 06-tauri..."
             dnf download -y --resolve --destdir=06-tauri webkit2gtk4.1-devel openssl-devel curl file libappindicator-gtk3-devel librsvg2-devel libxdo-devel nodejs24 pnpm rust cargo
-            dnf install @c-development --downloadonly --installroot=/tmp/empty-root --use-host-config --releasever=45 --store=06-tauri
+            dnf install -y @c-development --downloadonly --installroot=/tmp/empty-root --use-host-config --releasever=45 --store=06-tauri
             echo "✅ Tauri 相关下载完成"
           WSL_EOF
 
