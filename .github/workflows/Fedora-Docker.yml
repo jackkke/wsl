@@ -65,7 +65,7 @@ jobs:
             echo "✅ 基础工具下载完成"
 
             echo "🛠 添加 Docker 官方仓库..."
-            dnf config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
+            dnf config-manager addrepo --from-repofile https://download.docker.com/linux/fedora/docker-ce.repo
 
             echo "📂 复制 docker-ce.repo 到 06-docker..."
             cp -p /etc/yum.repos.d/docker-ce.repo 06-docker/
@@ -120,7 +120,7 @@ jobs:
           WSL_EOF
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         if: github.ref_type == 'tag'
         with:
           files: |
