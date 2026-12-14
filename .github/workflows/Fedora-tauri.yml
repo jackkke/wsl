@@ -1,0 +1,122 @@
+name: Custom WSL2 FedoraLinux And Tauri
+
+on:
+  push:
+    tags: [ 'FedoraTauri-*-*.*-*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  Build_Custom_FedoraWSL:
+    runs-on: windows-2025
+
+    steps:
+      - uses: actions/checkout@v6
+      - name: inspect tag info
+        id: parse_tag
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $parts = $tag.Split('-')
+          $major_version   = $parts[1]
+          $patch_version = $parts[2]
+          $custom_version = $parts[3]
+          $filename       = "Fedora-WSL-Base-$major_version-$patch_version.x86_64.wsl"
+          "MAJOR_VERSION=$major_version" >> $env:GITHUB_ENV
+          "PATCH_VERSION=$patch_version" >> $env:GITHUB_ENV
+          "CUSTOM_VERSION=$custom_version" >> $env:GITHUB_ENV
+          "WSL_FILE=$filename" >> $env:GITHUB_ENV
+      - name: Download Fedora Linux WSL
+        shell: bash
+        run: |
+          curl -LO "https://download.fedoraproject.org/pub/fedora/linux/releases/$MAJOR_VERSION/Container/x86_64/images/$WSL_FILE"
+
+      - name: Import to WSL2 from wsl file
+        shell: bash
+        run: |
+          mkdir FedoraBuilder
+          wsl --install --from-file ./${WSL_FILE} --location ./FedoraBuilder --name FedoraBuilder --no-launch --version 2
+
+      - name: FedoraBuilder Prapare Environment
+        shell: bash
+        run: |
+          wsl -d FedoraBuilder -- bash -s <<'WSL_EOF'
+            cd /root
+            rpm_path="RPM_PATH"
+            mkdir -p ${rpm_path}
+
+            echo "🔄 刷新 DNF 缓存..."
+            dnf makecache
+
+            echo "📂 切换到 RPM 存放目录: ${rpm_path}"
+            cd "${rpm_path}"
+            mkdir -p 01-update 02-base 03-epel 06-tauri
+
+            echo "⬇️ [1/6] 下载并更新系统 RPM 到 01-update..."
+            dnf upgrade -y --destdir=01-update
+            echo "✅ 系统更新 RPM 下载完成"
+
+            echo "📦 [2/6] 安装 01-update 中的 RPM..."
+            dnf install -y --setopt=keepcache=1 01-update/*.rpm
+            echo "✅ 系统更新完成"
+
+            echo "⬇️ [3/6] 下载基础工具 RPM 到 02-base..."
+            dnf download -y --resolve --destdir=02-base ncurses net-tools xz vim nano telnet python3-pip sysstat iotop bc dos2unix ncdu htop fastfetch p7zip
+            echo "✅ 基础工具下载完成"
+
+            echo "⬇️ [6/6] 下载 Tauri 相关 RPM 到 06-tauri..."
+            dnf download -y --resolve --destdir=06-tauri webkit2gtk4.1-devel openssl-devel curl file libappindicator-gtk3-devel librsvg2-devel libxdo-devel nodejs24 pnpm rust cargo
+            dnf install @c-development --downloadonly --installroot=/tmp/empty-root --use-host-config --releasever=45 --store=06-tauri
+            echo "✅ Tauri 相关下载完成"
+          WSL_EOF
+
+      - name: Build Customize WSL Image
+        shell: bash
+        run: |
+          wsl -d FedoraBuilder -- bash -s "$WSL_FILE" "$CUSTOM_VERSION" "$MAJOR_VERSION" <<'WSL_EOF'
+            ORIGINAL_WIN_DIR="$(pwd)"
+            echo "原始 Windows 目录（WSL 视角）: $ORIGINAL_WIN_DIR"
+
+            echo "📦 安装依赖工具..."
+            dnf install -y xz
+
+            wsl_name="$1"
+            mv "${ORIGINAL_WIN_DIR}/${wsl_name}" /root
+            mv "${ORIGINAL_WIN_DIR}/Fedora" /root
+            cd /root
+            echo "  → 解压 $wsl_name 为 tar..."
+            gzip -d -S .wsl -N "$wsl_name"
+            rm -rf $wsl_name
+
+            tar_name="$(ls *.wsl | head -1)"
+            echo "📂 解包 tar ${tar_name}..."
+            temp_path="temp_${RANDOM}"
+            mkdir -p "${temp_path}"
+            tar -pxf "${tar_name}" -C "${temp_path}"
+            rm -rf "${tar_name}"
+            mv "${temp_path}" "${tar_name}"
+
+            cd "${tar_name}"
+            echo "🛠️ 准备OOBE配置..."
+            mkdir -p etc/oobe
+            cp -P "../Fedora/$3/oobe-tauri.sh" usr/libexec/wsl/oobe.sh
+            cp -rP ../RPM_PATH/* etc/oobe/
+
+            echo "📦 重新打包镜像..."
+            tar --numeric-owner --format=posix -cpf "/${tar_name}" -- *
+            NEW_FILENAME="${wsl_name%.wsl}-Tauri-$2"
+            echo "  → XZ格式压缩中..."
+            xz -9ckvT8 "/${tar_name}" > "../${NEW_FILENAME}.xz.wsl"
+            echo -e "\n✅ 处理完成!"
+            ls -alh
+            cd ../
+            ls -alh
+            mv *.xz.wsl "${ORIGINAL_WIN_DIR}/"
+          WSL_EOF
+
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        if: github.ref_type == 'tag'
+        with:
+          files: |
+            *.xz.wsl
